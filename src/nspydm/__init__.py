@@ -28,6 +28,8 @@
 
 from __future__ import annotations
 
+__version__ = "0.0.17"
+
 from . import _async as async_api  # noqa: F401
 from ._async import connect as async_connect  # noqa: F401
 from ._async import create_pool as async_create_pool  # noqa: F401
@@ -85,4 +87,5 @@ __all__ = [
     "async_api",
     "async_connect",
     "async_create_pool",
+    "__version__",
 ]
