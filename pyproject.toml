@@ -4,14 +4,38 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ns-pydm"
-version = "0.0.16"
-description = "达梦数据库 DB-API 2.0 驱动 — macOS 用原生 dmclient，非 macOS 透传官方 dmPython"
+version = "0.0.17"
+description = "达梦数据库 DB-API 2.0 驱动 — 纯 Python 实现 DM8 原生协议"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.7"
+authors = [{ name = "navysummer" }]
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["dm", "dm8", "dameng", "database", "dbapi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.7",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database :: Front-Ends",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/navysummer/ns-pydm"
+Repository = "https://github.com/navysummer/ns-pydm"
 
 [project.optional-dependencies]
-# 非 macOS 系统（Linux/Windows）需要安装 dmPython
-dmpython = ["dmPython"]
+# 无额外依赖（纯 Python，无 C 扩展、无 JVM、无外部二进制）
+# 测试依赖
+
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -19,7 +43,7 @@ package-dir = { "" = "src" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# dmclient 原生可执行文件（macOS 后端）由 https://github.com/navysummer/dm-client/releases 维护，不打包进 Python 包
+# 纯 Python 实现，无原生可执行文件依赖
 
 # ---------------------------------------------------------------------------
 # Linter / Formatter 配置
@@ -57,5 +81,5 @@ module = "nspydm._backends.*"
 ignore_errors = true
 
 [[tool.mypy.overrides]]
-module = "nspydm.native.*"
+module = "nspydm._proto.*"
 ignore_errors = true

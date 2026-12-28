@@ -1,7 +1,7 @@
 """异步连接、游标与事务。
 
 包装同步的 Connection / Cursor，将阻塞操作通过 ``_to_thread`` 委托到线程池。
-兼容 macOS 原生后端（_native）和 Linux/Windows dmPython 后端（_dmpython）。
+纯 Python DM8 原生协议后端（_pure），与同步 dbapi 共用同一协议层。
 """
 
 from __future__ import annotations

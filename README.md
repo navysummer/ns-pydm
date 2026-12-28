@@ -1,24 +1,23 @@
 # ns-pydm
 
-达梦（DM）数据库 Python 驱动，DB-API 2.0 风格接口，**跨平台智能路由**。
+达梦（DM）数据库 Python 驱动，DB-API 2.0 风格接口，**纯 Python 原生协议实现**。
 
 | 操作系统 | 后端 | 依赖 | 说明 |
 |---------|------|------|------|
-| **macOS** (Intel / M系列) | GraalVM native-image dmclient | 无需 Java | 原生可执行文件，~43MB |
-| **Linux** | 官方 dmPython 透传 | `pip install dmPython` | 零包装，零性能损失 |
-| **Windows** | 官方 dmPython 透传 | `pip install dmPython` | 零包装，零性能损失 |
+| **macOS** (Intel / M系列) | 纯 Python 原生协议 | 无 | 零 C 扩展、零 JVM、零外部二进制 |
+| **Linux** | 纯 Python 原生协议 | 无 | 与 macOS 行为一致 |
+| **Windows** | 纯 Python 原生协议 | 无 | 与 macOS 行为一致 |
 
-> 💡 **非 macOS 上不做任何包装，直接透传 dmPython，零性能损失。**
+> 💡 **所有平台统一使用自研 DM8 协议层直接与数据库交互，无任何第三方原生依赖。**
 
 ## 特性
 
 - 完整的 DB-API 2.0 飞行合规（`apilevel="2.0"`）
 - 跨平台统一 API，一套代码跑遍 macOS / Linux / Windows
-- macOS 原生后端无需 JVM，彻底避免 OOM 和进程被杀问题
+- 纯 Python 实现，无 C 扩展、无 JVM、无外部二进制，彻底避免 OOM 和进程被杀问题
 - 内置线程安全连接池（`ConnectionPool`）
 - 原生异步支持（`async/await` + 异步连接池 `AsyncPool`）
 - 支持 `?` 占位符（qmark），自动兼容 `%s` 格式
-- 支持多架构：macOS ARM64 (M1/M2/M3/M4) + Intel x64
 - 事务管理、自动提交、上下文管理器
 - BLOB / CLOB / 日期 / Decimal 类型自动转换
 
@@ -26,10 +25,9 @@
 
 ```bash
 pip install ns-pydm
-
-# 非 macOS 系统（Linux/Windows）需额外安装：
-pip install dmPython
 ```
+
+> 纯 Python 实现，无需安装任何额外依赖（无 dmPython、无 dmclient 二进制）。
 
 ## 快速开始
 
@@ -79,14 +77,10 @@ nspydm.connect(
     server="127.0.0.1",         # 服务器地址（也可用 host）
     port=5236,                  # 端口，默认 5236
     dsn=None,                   # DSN 字符串
-    url=None,                   # JDBC URL（优先级最高，仅 macOS dmclient 后端）
     schema=None,                # 默认 schema
     catalog=None,               # 数据库 catalog
     autocommit=False,           # 自动提交（也接受 autoCommit）
-    properties=None,            # 额外的连接属性（仅 macOS dmclient 后端）
-    # 高级参数（仅 macOS 后端生效）
-    ssl_path=None,              # SSL 证书路径
-    ssl_pwd=None,               # SSL 密码
+    # 高级参数
     login_timeout=None,         # 登录超时（秒）
     connection_timeout=None,    # 连接超时（秒）
     txn_isolation=None,         # 事务隔离级别
@@ -658,17 +652,17 @@ with open("report_copy.pdf", "wb") as f:
 ┌─────────────────────────────────────────────┐
 │                 nspydm                      │
 │         (跨平台统一 API 入口)                │
-├────────────────┬────────────────────────────┤
-│  macOS         │  Linux / Windows          │
-│                │                           │
-│  dmclient      │  dmPython                 │
-│  (原生可执行    │  (官方 C 原生驱动)         │
-│   文件)         │                           │
-│    ↓           │    ↓                      │
-│  DM JDBC       │  DPI (C API)             │
-│    ↓           │    ↓                      │
-├────────────────┴────────────────────────────┤
-│           DM Database Server               │
+├─────────────────────────────────────────────┤
+│   _proto/  — 纯 Python DM8 原生协议层       │
+│     · TCP 连接 / 消息帧 / XOR·CRC32 校验     │
+│     · Greet·Login 握手                       │
+│     · Prepare·Execute·Fetch·Commit·Rollback  │
+│     · 类型编解码（Decimal·DateTime·LOB）      │
+│   _backends/_pure.py  — DB-API 2.0 后端      │
+│     · Connection / Cursor / DictCursor       │
+│     · 事务·连接池·上下文管理器                │
+├─────────────────────────────────────────────┤
+│           DM Database Server (DM8)          │
 └─────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────┐
@@ -682,33 +676,24 @@ with open("report_copy.pdf", "wb") as f:
 └──────────────────────────────────────┘
 ```
 
-> dmclient 源码及预编译二进制：https://github.com/navysummer/dm-client/releases
+> 协议层参照社区 Go 驱动（travelliu/dm）与官方 dmPython 行为交叉验证实现。
 
 ## 环境变量
 
 | 变量名 | 说明 |
 |-------|------|
-| `DMCLIENT_PATH` | 指定 dmclient 可执行文件的完整路径（仅 macOS） |
-
-## dmclient 原生客户端
-
-macOS 后端所使用的 `dmclient` 原生可执行文件由独立项目维护：
-
-👉 **https://github.com/navysummer/dm-client/releases**
-
-该仓库包含 GraalVM native-image 构建脚本、预编译二进制文件以及详细的编译说明。
+| （无） | 纯 Python 实现，无需任何外部二进制环境变量 |
 
 ## 许可证
 
-本项目仅分发源代码。dmclient 二进制文件由 [navysummer/dm-client](https://github.com/navysummer/dm-client/releases) 提供，
-其编译依赖达梦 JDBC 驱动，分发需遵循达梦数据库的许可协议。
+本项目仅分发源代码，无需任何第三方原生二进制依赖。
 
 ## 从旧版迁移
 
-旧版基于 JPype + JVM，新版为跨平台智能路由。API 完全兼容：
+旧版基于 JPype + JVM 或 dmPython 透传，新版为纯 Python 原生协议。API 完全兼容：
 
 ```python
-# 旧版（需要 Java）
-# 新版（无需 Java，jars/jvm_args 参数保留但忽略）
+# 旧版（需要 Java / dmPython）
+# 新版（无需 Java、无需 dmPython）
 conn = nspydm.connect(user="...", password="...", server="...")
 ```

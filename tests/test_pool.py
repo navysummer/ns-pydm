@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sys
 import threading
 import time
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 # ---------------------------------------------------------------------------
 # 连接配置

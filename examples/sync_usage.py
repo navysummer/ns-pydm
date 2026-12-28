@@ -1,7 +1,7 @@
 """ns-pydm 同步模块使用示例。
 
 运行前确保:
-  1. dmclient 二进制可用（macOS）或 dmPython 已安装（Linux/Windows）
+  1. 已安装 ns-pydm（纯 Python，无外部依赖）
   2. 达梦数据库运行在 127.0.0.1:5236
   3. SYSDBA/SYSdba@2026 可登录
 

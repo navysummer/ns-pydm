@@ -1,0 +1,105 @@
+name: Release
+
+# 每次创建 tag（v*）触发发布流水线
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  # ------------------------------------------------------------------
+  # 1) 单平台测试（包为纯 Python 通用 wheel，无需跨平台矩阵）
+  # ------------------------------------------------------------------
+  test:
+    name: Test (ubuntu-latest, py3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install package
+        run: python -m pip install --upgrade pip && python -m pip install .
+
+      - name: Run unit tests (mock server, 无需真实数据库)
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+  # ------------------------------------------------------------------
+  # 2) 构建通用 wheel（py3-none-any，跨平台 / 跨架构）+ sdist
+  # ------------------------------------------------------------------
+  build:
+    name: Build universal wheel
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install build tooling
+        run: python -m pip install --upgrade pip build
+
+      - name: Build wheel & sdist
+        run: python -m build
+
+      - name: Verify wheel imports
+        run: |
+          python -m pip install --force-reinstall dist/*.whl
+          python -c "import nspydm; print('version:', nspydm.__version__)"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # 3) 发布到 PyPI（需配置 secrets.PYPI_API_TOKEN）
+  # ------------------------------------------------------------------
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish package
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # PyPI API token 固定用户名 __token__
+          username: __token__
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          packages-dir: dist/
+
+  # ------------------------------------------------------------------
+  # 4) 创建 GitHub Release 并附加产物
+  # ------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**
+          generate_release_notes: true

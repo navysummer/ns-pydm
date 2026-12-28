@@ -1,7 +1,7 @@
 """ns-pydm — 达梦数据库 DB-API 2.0 驱动。
 
-macOS 使用 GraalVM native-image dmclient 原生后端。
-Linux / Windows 透传官方 dmPython 驱动。
+纯 Python 实现 DM8 原生协议（无 C 扩展、无 JVM、无外部二进制），
+所有平台（macOS / Linux / Windows）行为一致。
 
 用法::
 
@@ -28,11 +28,17 @@ Linux / Windows 透传官方 dmPython 驱动。
 
 from __future__ import annotations
 
+__version__ = "0.0.17"
+
 from . import _async as async_api  # noqa: F401
 from ._async import connect as async_connect  # noqa: F401
 from ._async import create_pool as async_create_pool  # noqa: F401
 from .dbapi import *  # noqa: F401, F403  # type: ignore[attr-defined]
 from .pool import ConnectionPool, create_pool  # noqa: F401
+
+# dmPython 兼容别名
+from .dbapi import connect as _connect  # noqa: F401
+Connect = _connect
 
 __all__ = [
     # DB-API 2.0 必须项
@@ -40,6 +46,7 @@ __all__ = [
     "threadsafety",
     "paramstyle",
     "connect",
+    "Connect",
     "Connection",
     "Cursor",
     "Warning",
@@ -80,4 +87,5 @@ __all__ = [
     "async_api",
     "async_connect",
     "async_create_pool",
+    "__version__",
 ]
