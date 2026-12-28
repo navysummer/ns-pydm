@@ -1,7 +1,6 @@
 """达梦数据库集成测试 — 使用真实数据库测试功能和内存消耗。
 
 连接信息：127.0.0.1:5236 SYSDBA/SYSdba@2026
-运行前确保 DMCLIENT_PATH 指向正确的 dmclient 二进制文件。
 
 测试覆盖：
   - 连接管理（connect/close/context manager/autocommit/事务）
@@ -16,8 +15,12 @@ from __future__ import annotations
 import contextlib
 import os
 import subprocess
+import sys
 import threading
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import nspydm
 
@@ -715,54 +718,6 @@ class TestMemoryConsumption(unittest.TestCase):
                         f"多线程创建连接后内存增长 {mem_growth:.1f}MB，超过 300MB 上限")
 
     @_skip_if_no_db
-    def test_dmclient_subprocess_memory(self):
-        """dmclient 子进程的内存消耗监控。"""
-        from nspydm.native.bridge import DmClient
-
-        client = DmClient()
-        client.start()
-
-        dmclient_pid = client._proc.pid
-        mem_start = _get_process_memory_mb(dmclient_pid)
-        if mem_start < 0:
-            client.stop()
-            self.skipTest("无法获取 dmclient 进程内存信息")
-
-        # 创建 10 个连接并全部关闭
-        handles = []
-        for _i in range(10):
-            resp = client.send({
-                "cmd": "open",
-                "url": f"jdbc:dm://{DM_HOST}:{DM_PORT}",
-                "user": DM_USER,
-                "password": DM_PASSWORD,
-            })
-            if "error" in resp:
-                client.stop()
-                self.skipTest(f"连接失败: {resp['error']}")
-            handles.append(resp["handle"])
-
-        mem_peak = _get_process_memory_mb(dmclient_pid)
-
-        # 关闭所有连接
-        for h in handles:
-            client.send({"cmd": "close", "handle": h})
-
-        mem_after_close = _get_process_memory_mb(dmclient_pid)
-
-        client.stop()
-
-        print("\n  dmclient 进程内存:")
-        print(f"    启动后: {mem_start:.1f}MB")
-        print(f"    10连接峰值: {mem_peak:.1f}MB")
-        print(f"    关闭后: {mem_after_close:.1f}MB")
-        print(f"    峰值增长: {mem_peak - mem_start:.1f}MB")
-
-        # dmclient 峰值内存不应超过 300MB（无 JVM！）
-        self.assertLess(mem_peak, 300,
-                        f"dmclient 峰值内存 {mem_peak:.1f}MB，超过 300MB 上限")
-
-    @_skip_if_no_db
     def test_pool_memory_stability(self):
         """连接池长时间使用的内存稳定性。"""
         pid = os.getpid()
@@ -789,95 +744,6 @@ class TestMemoryConsumption(unittest.TestCase):
         # 池化后内存增长应非常小
         self.assertLess(mem_growth, 100,
                         f"连接池操作后内存增长 {mem_growth:.1f}MB，超过 100MB 上限")
-
-
-# ===========================================================================
-# dmclient 子进程通信测试
-# ===========================================================================
-
-
-class TestDmClientProcess(unittest.TestCase):
-    """dmclient 子进程通信测试。"""
-
-    @_skip_if_no_db
-    def test_dmclient_start_stop(self):
-        """dmclient 启动和停止。"""
-        from nspydm.native.bridge import DmClient
-
-        client = DmClient()
-        client.start()
-        self.assertTrue(client._started)
-        client.stop()
-        self.assertFalse(client._started)
-
-    @_skip_if_no_db
-    def test_dmclient_context_manager(self):
-        """dmclient 上下文管理器。"""
-        from nspydm.native.bridge import DmClient
-
-        with DmClient() as client:
-            self.assertTrue(client._started)
-        self.assertFalse(client._started)
-
-    @_skip_if_no_db
-    def test_dmclient_connection_lifecycle(self):
-        """dmclient 连接生命周期。"""
-        from nspydm.native.bridge import DmClient
-
-        with DmClient() as client:
-            # 打开连接
-            resp = client.send({
-                "cmd": "open",
-                "url": f"jdbc:dm://{DM_HOST}:{DM_PORT}",
-                "user": DM_USER,
-                "password": DM_PASSWORD,
-            })
-            self.assertIn("handle", resp)
-            handle = resp["handle"]
-
-            # 执行查询
-            resp = client.send({
-                "cmd": "execute",
-                "handle": handle,
-                "sql": "SELECT ? AS x",
-                "params": [42],
-            })
-            self.assertIn("result_handle", resp)
-            result_handle = resp["result_handle"]
-
-            # 获取列信息
-            if result_handle > 0:
-                resp = client.send({"cmd": "columns", "handle": result_handle})
-                self.assertIn("names", resp)
-
-                # 获取数据
-                resp = client.send({"cmd": "fetch", "handle": result_handle})
-                self.assertIn("row", resp)
-                self.assertEqual(resp["row"][0], 42)
-
-                # 释放结果集
-                client.send({
-                    "cmd": "free_result",
-                    "handle": result_handle,
-                    "stmt_handle": resp.get("stmt_handle", -1),
-                })
-
-            # 关闭连接
-            client.send({"cmd": "close", "handle": handle})
-
-    @_skip_if_no_db
-    def test_dmclient_error_handling(self):
-        """dmclient 错误处理。"""
-        from nspydm.native.bridge import DmClient
-
-        with DmClient() as client:
-            resp = client.send({
-                "cmd": "open",
-                "url": f"jdbc:dm://{DM_HOST}:{DM_PORT}",
-                "user": "nonexistent_user",
-                "password": "wrong",
-            })
-            self.assertIn("error", resp)
 
 
 if __name__ == "__main__":

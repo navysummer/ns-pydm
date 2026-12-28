@@ -26,7 +26,7 @@ from .dbapi import InterfaceError  # type: ignore[attr-defined]
 from .dbapi import connect as _raw_connect  # type: ignore[attr-defined]
 
 if TYPE_CHECKING:
-    from ._backends._native import Connection, Cursor
+    from ._backends._pure import Connection, Cursor
 else:
     from . import dbapi as _sync_dbapi
     Connection = _sync_dbapi.Connection  # type: ignore[attr-defined]
